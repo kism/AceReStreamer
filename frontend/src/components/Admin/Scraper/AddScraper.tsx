@@ -9,7 +9,7 @@ import {
 } from "@chakra-ui/react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
-import { type AceScraperSourceApi, ScraperService } from "@/client"
+import { AceScraperService, type AceScraperSourceApi } from "@/client"
 import type { ApiError } from "@/client/core/ApiError"
 import { Button } from "@/components/ui/button"
 import { CodeBlock } from "@/components/ui/code"
@@ -30,7 +30,7 @@ function AddScraperJson() {
 
   const mutation = useMutation({
     mutationFn: (data: AceScraperSourceApi) =>
-      ScraperService.addSource({ requestBody: data }),
+      AceScraperService.addSource({ requestBody: data }),
     onSuccess: () => {
       showSuccessToast("Scraper source added successfully.")
       setJsonInput("")

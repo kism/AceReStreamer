@@ -2,7 +2,7 @@ import { Box, Collapsible, Flex, Heading, VStack } from "@chakra-ui/react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useCallback, useState } from "react"
 import { FaAngleDown, FaAngleUp } from "react-icons/fa"
-import { ScraperService } from "@/client"
+import { AceScraperService } from "@/client"
 import type { ApiError } from "@/client/core/ApiError"
 import { Button } from "@/components/ui/button"
 import { Code, CodeBlock } from "@/components/ui/code"
@@ -11,7 +11,7 @@ import { handleError } from "@/utils"
 
 function getScrapersQueryOptions() {
   return {
-    queryFn: () => ScraperService.sources(),
+    queryFn: () => AceScraperService.sources(),
     queryKey: ["scrapers"],
   }
 }
@@ -27,7 +27,8 @@ function ScraperTable() {
   })
 
   const mutation = useMutation({
-    mutationFn: (slug: string) => ScraperService.removeSource({ slug: slug }),
+    mutationFn: (slug: string) =>
+      AceScraperService.removeSource({ slug: slug }),
     onSuccess: () => {
       showSuccessToast("Scraper source deleted successfully.")
     },

@@ -9,13 +9,13 @@ import {
 } from "@chakra-ui/react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useCallback } from "react"
-import { StreamsService } from "@/client"
+import { AceStreamsService } from "@/client"
 import { getQualityColor } from "@/components/Index/QualityCell"
 import { Button } from "@/components/ui/button"
 
 function getStreamsQueryOptions() {
   return {
-    queryFn: () => StreamsService.streams(),
+    queryFn: () => AceStreamsService.streams(),
     queryKey: ["items"],
   }
 }
@@ -54,7 +54,7 @@ function StreamAdminTable() {
 
   const mutation = useMutation({
     mutationFn: (contentId: string) =>
-      StreamsService.deleteByContentId({ contentId }),
+      AceStreamsService.deleteByContentId({ contentId }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["items"] })
     },

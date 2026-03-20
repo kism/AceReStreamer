@@ -9,13 +9,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, useState } from "react"
 import { FaAngleDown, FaAngleUp } from "react-icons/fa"
-import {
-  AcePoolService,
-  ConfigService,
-  EpgService,
-  HealthService,
-  StreamsService,
-} from "@/client"
+import { ConfigService, EpgService, HealthService } from "@/client"
 import { Button } from "@/components/ui/button"
 import { CodeBlock } from "@/components/ui/code"
 
@@ -23,9 +17,7 @@ function HealthManagement() {
   const queryClient = useQueryClient()
   const [openItems, setOpenItems] = useState<Record<string, boolean>>({})
   const [configRefreshResult, setConfigRefreshResult] = useState<unknown>(null)
-  const [streamCheckResult, setStreamCheckResult] = useState<unknown>(null)
   const [isRefreshingConfig, setIsRefreshingConfig] = useState(false)
-  const [isCheckingStreams, setIsCheckingStreams] = useState(false)
 
   const { data: generalHealth, isLoading: isLoadingGeneral } = useQuery({
     queryKey: ["health", "general"],
@@ -35,16 +27,6 @@ function HealthManagement() {
   const { data: epgHealth, isLoading: isLoadingEpg } = useQuery({
     queryKey: ["health", "epg"],
     queryFn: () => EpgService.epgHealth(),
-  })
-
-  const { data: acePoolData, isLoading: isLoadingAcePool } = useQuery({
-    queryKey: ["health", "acePool"],
-    queryFn: () => AcePoolService.pool(),
-  })
-
-  const { data: acePoolStats, isLoading: isLoadingAcePoolStats } = useQuery({
-    queryKey: ["health", "acePoolStats"],
-    queryFn: () => AcePoolService.stats(),
   })
 
   const healthSections = useMemo(
@@ -57,20 +39,6 @@ function HealthManagement() {
         queryKey: ["health", "general"],
       },
       {
-        key: "acePool",
-        title: "Ace Pool",
-        data: acePoolData,
-        isLoading: isLoadingAcePool,
-        queryKey: ["health", "acePool"],
-      },
-      {
-        key: "acePoolStats",
-        title: "Ace Pool Stats",
-        data: acePoolStats,
-        isLoading: isLoadingAcePoolStats,
-        queryKey: ["health", "acePoolStats"],
-      },
-      {
         key: "epg",
         title: "EPG Health",
         data: epgHealth,
@@ -78,16 +46,7 @@ function HealthManagement() {
         queryKey: ["health", "epg"],
       },
     ],
-    [
-      generalHealth,
-      epgHealth,
-      acePoolData,
-      acePoolStats,
-      isLoadingGeneral,
-      isLoadingEpg,
-      isLoadingAcePool,
-      isLoadingAcePoolStats,
-    ],
+    [generalHealth, epgHealth, isLoadingGeneral, isLoadingEpg],
   )
 
   const isLoading = healthSections.some((section) => section.isLoading)
@@ -118,18 +77,6 @@ function HealthManagement() {
     }
   }, [])
 
-  const handleStreamCheck = useCallback(async () => {
-    setIsCheckingStreams(true)
-    try {
-      const data = await StreamsService.check()
-      setStreamCheckResult(data)
-    } catch (error) {
-      setStreamCheckResult({ error: String(error) })
-    } finally {
-      setIsCheckingStreams(false)
-    }
-  }, [])
-
   if (isLoading) {
     return <Box>Loading...</Box>
   }
@@ -156,20 +103,6 @@ function HealthManagement() {
                 {JSON.stringify(configRefreshResult, null)}
               </CodeBlock>
             )}
-          </HStack>
-          <HStack>
-            <Button
-              size="xs"
-              onClick={handleStreamCheck}
-              loading={isCheckingStreams}
-            >
-              Check Streams
-            </Button>
-            {streamCheckResult !== null && (
-              <CodeBlock fontSize="2xs" whiteSpace="pre" flex={1}>
-                {JSON.stringify(streamCheckResult, null)}
-              </CodeBlock>
-            )}{" "}
           </HStack>
         </VStack>
       </Flex>
