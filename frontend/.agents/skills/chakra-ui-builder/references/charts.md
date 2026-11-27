@@ -449,6 +449,7 @@ series: [
 ## Output format
 
 When building chart components:
+
 1. Show the `useChart` setup and data shape first
 2. Produce complete, runnable JSX with correct imports from both
    `@chakra-ui/charts` and `recharts`

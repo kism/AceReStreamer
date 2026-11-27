@@ -32,6 +32,7 @@ package.json
 ```
 
 Look for:
+
 - Current `@chakra-ui/react` version (v2.x vs v3.x)
 - Related packages: `@chakra-ui/icons`, `@chakra-ui/hooks`,
   `@chakra-ui/next-js`, `@emotion/styled`, `framer-motion`
@@ -40,6 +41,7 @@ Look for:
   `package-lock.json`)
 
 Also spot-check key files when helpful:
+
 - Provider / theme setup (`_app.tsx`, `layout.tsx`, `theme.ts`)
 - Color mode usage (`ColorModeScript`, `useColorMode`, `useColorModeValue`)
 - Any component files showing heavy v2 patterns
@@ -354,6 +356,7 @@ these, but complex custom usage needs manual review.
 ```
 
 All `FormControl` sub-parts map to `Field.*`:
+
 - `FormLabel` → `Field.Label`
 - `FormErrorMessage` → `Field.ErrorText`
 - `FormHelperText` → `Field.HelpText`
@@ -469,6 +472,7 @@ Remove any `ColorModeScript` from `pages/_document.tsx` — it is not used in v3
 ## Step 10 — Validation checklist
 
 Work through this after the migration is complete:
+
 - [ ] Reinstall dependencies: `npm install` / `pnpm install`
 - [ ] TypeScript: `npx tsc --noEmit` — resolve all type errors
 - [ ] Lint: `npm run lint`
@@ -488,6 +492,7 @@ Work through this after the migration is complete:
 ## Clarifying questions (when context is unclear)
 
 If the user's version, framework, or scope is ambiguous, ask:
+
 1. "What version of `@chakra-ui/react` are you on right now?"
 2. "Are you using Next.js App Router, Pages Router, Vite, or plain React?"
 3. "Are you migrating the full codebase or just specific components?"

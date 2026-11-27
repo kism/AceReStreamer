@@ -29,6 +29,7 @@ build or set up.
 ## Step 1 — Read the project context
 
 Check `package.json` if available. Look for:
+
 - Chakra UI version (use v3 patterns by default; only use v2 if explicitly on
   v2)
 - Framework: Next.js App Router, Pages Router, Vite, plain React
@@ -255,6 +256,7 @@ buttons. Group related fields in a `Stack gap={4}`.
 
 Chakra's built-in components handle most accessibility automatically — don't
 override it. The things you do need to provide:
+
 - **Icon-only buttons**: always add `aria-label`
 
   ```tsx
@@ -276,6 +278,7 @@ In Next.js App Router, Server Components are the default. Add `"use client"`
 only to files that need it — not to entire layouts or pages.
 
 A component needs `"use client"` when it:
+
 - Uses React hooks (`useState`, `useEffect`, `useContext`, etc.)
 - Handles browser events (`onClick` with state, form submission, etc.)
 - Uses browser APIs
@@ -337,6 +340,7 @@ with guidance on when to choose one over a similar alternative.
 ## Output format
 
 Produce:
+
 1. **Complete, runnable code** — correct imports, no placeholders like `TODO` or
    `...rest of component`
 2. **Proper import statements** — group Chakra imports, then local imports
@@ -360,6 +364,7 @@ import { SomeLocalComponent } from "./SomeLocalComponent"
 
 Build immediately if the request is clear enough to produce something useful.
 Ask first when:
+
 - The data shape is unknown and it changes the entire structure (e.g., "build a
   table" — how many columns? what data?)
 - There are meaningful design choices the user might care about (layout

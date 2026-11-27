@@ -29,6 +29,7 @@ There is no test runner configured in this package (no vitest/jest). Correctness
 Note that the streaming endpoints (`/hls/…`, `/ts/…`) and the playlist endpoints (`/iptv…`) are **not** called through the generated client — code that needs them builds the URL from `baseURL()` directly (e.g. `useVideoPlayer.ts`, `IptvInfo.tsx`).
 
 **Components**: organized by feature area under `src/components/`:
+
 - `Admin/` — config, health, scraper, stream/channel and remote-config management screens, each with a `*Management.tsx` entry component, most with a subdirectory of supporting pieces (e.g. `Admin/Streams/Table.tsx`)
 - `Index/` — the status/dashboard page (`AcePoolSection.tsx`, instance table, backend info, quality cells)
 - `info/iptv/` — IPTV/Xtream Codes connection info shown to end users: XC credentials plus the HLS and MPEG-TS playlist URLs
