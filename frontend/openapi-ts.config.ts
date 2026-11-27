@@ -1,6 +1,6 @@
-import { defineConfig } from "@hey-api/openapi-ts"
-
-export default defineConfig({
+// ponytail: plain object, no defineConfig import. openapi-ts runs via dlx with TS 6
+// (TS 7 has no JS compiler API); importing it here would load it against TS 7 and crash.
+export default {
   input: "./openapi.json",
   output: "./src/client",
 
@@ -18,4 +18,4 @@ export default defineConfig({
       responseStyle: "data",
     },
   ],
-})
+}

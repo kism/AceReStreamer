@@ -197,7 +197,8 @@ async def ts(content_id: str, request: Request) -> Response:
     logger.trace("TS stream requested for url: %s", ts_url)
 
     # httpx timeouts are per operation (no total), so a live TS stream can run forever as long as chunks keep coming
-    client = httpx2.AsyncClient(timeout=REVERSE_PROXY_TIMEOUT)
+    # Ace answers the getstream playback_url (/ace/r/...) with a 302 to the actual stream
+    client = httpx2.AsyncClient(timeout=REVERSE_PROXY_TIMEOUT, follow_redirects=True)
     try:
         ace_resp = await client.send(client.build_request("GET", ts_url.encoded_string()), stream=True)
         ace_resp.raise_for_status()

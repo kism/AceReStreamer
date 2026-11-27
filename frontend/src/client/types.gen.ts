@@ -543,10 +543,6 @@ export type RemoteSettingsUrlSetModel = {
  */
 export type ScrapeSiteApi = {
     /**
-     * Type
-     */
-    type?: 'api';
-    /**
      * Name
      */
     name: string;
@@ -555,6 +551,10 @@ export type ScrapeSiteApi = {
      */
     url: string;
     title_filter?: TitleFilter;
+    /**
+     * Type
+     */
+    type?: 'api';
 };
 
 /**
@@ -564,10 +564,6 @@ export type ScrapeSiteApi = {
  */
 export type ScrapeSiteHtml = {
     /**
-     * Type
-     */
-    type?: 'html';
-    /**
      * Name
      */
     name: string;
@@ -576,6 +572,10 @@ export type ScrapeSiteHtml = {
      */
     url: string;
     title_filter?: TitleFilter;
+    /**
+     * Type
+     */
+    type?: 'html';
     html_filter?: HtmlScraperFilter;
 };
 
@@ -586,10 +586,6 @@ export type ScrapeSiteHtml = {
  */
 export type ScrapeSiteIptv = {
     /**
-     * Type
-     */
-    type?: 'iptv';
-    /**
      * Name
      */
     name: string;
@@ -598,6 +594,10 @@ export type ScrapeSiteIptv = {
      */
     url: string;
     title_filter?: TitleFilter;
+    /**
+     * Type
+     */
+    type?: 'iptv';
 };
 
 /**

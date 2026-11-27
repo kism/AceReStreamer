@@ -10,7 +10,7 @@
     "build-aio": "tsc -p tsconfig.build.json && vite build --emptyOutDir --outDir ../src/acere/dist",
     "typecheck": "tsc --noEmit",
     "lint": "biome check --write --unsafe --no-errors-on-unmatched --files-ignore-unknown=true ./",
-    "generate-client": "openapi-ts",
+    "generate-client": "pnpm dlx --package=@hey-api/openapi-ts@0.99.0 --package=typescript@6.0.3 openapi-ts",
     "generate-frontend-paths": "vite-node scripts/generate_frontend_route_list.ts"
   },
   "dependencies": {
@@ -30,7 +30,6 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
-    "@hey-api/openapi-ts": "0.99.0",
     "@tanstack/react-query-devtools": "^5.108.4",
     "@tanstack/react-router-devtools": "^1.167.4",
     "@tanstack/router-plugin": "^1.169.0",

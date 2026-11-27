@@ -356,6 +356,51 @@ async def test_ts_success(
 
 
 @pytest.mark.asyncio
+async def test_ts_follows_ace_redirect(
+    client: TestClient,
+    valid_content_id: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ace answers the getstream playback URL with a 302, the TS route must follow it."""
+    mock_ts_url = HttpUrl(f"http://localhost:6878/ace/r/{valid_content_id}/session")
+    redirected_path = f"/ace/c/{valid_content_id}/stream"
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == mock_ts_url.path:
+            return httpx2.Response(HTTPStatus.FOUND, headers={"Location": redirected_path})
+        if request.url.path == redirected_path:
+            return httpx2.Response(HTTPStatus.OK, content=SAMPLE_TS_DATA)
+        return httpx2.Response(HTTPStatus.NOT_FOUND)
+
+    # Real client + mock transport so httpx's own redirect handling runs (FakeSession ignores follow_redirects)
+    real_async_client = httpx2.AsyncClient
+    monkeypatch.setattr(
+        "acere.api.routes.hls.httpx2.AsyncClient",
+        lambda **kwargs: real_async_client(transport=httpx2.MockTransport(handler), **kwargs),
+    )
+
+    async def mock_get_instance_ts_url(self: Any, content_id: str) -> HttpUrl:
+        return mock_ts_url
+
+    monkeypatch.setattr(
+        "acere.api.routes.hls.get_ace_pool",
+        type(
+            "MockPool",
+            (),
+            {
+                "get_instance_ts_url_by_content_id": mock_get_instance_ts_url,
+                "touch": lambda self, content_id: None,
+            },
+        ),
+    )
+
+    response = client.get(f"/ts/{valid_content_id}")
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.content == SAMPLE_TS_DATA
+
+
+@pytest.mark.asyncio
 async def test_ts_pool_full(
     client: TestClient,
     valid_content_id: str,
