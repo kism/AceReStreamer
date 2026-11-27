@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 from pydantic import HttpUrl
 
-from acere.services.ace_pool.entry import AcePoolEntry
+from acere.services.ace_pool.entry import TS_PID_OFFSET, AcePoolEntry
 from acere.services.ace_pool.models import AceVersionResponse, AceVersionResult
 from acere.services.ace_pool.pool import AcePool
 from acere.utils.ace import get_middleware_url
@@ -281,7 +281,7 @@ async def test_get_ts_url(monkeypatch: pytest.MonkeyPatch) -> None:
     ts_middleware_url = get_middleware_url(
         ace_url=pool._ace_address,
         content_id=content_id,
-        ace_pid=1,
+        ace_pid=1 + TS_PID_OFFSET,  # TS gets its own pid, Ace won't serve it on the HLS session's pid
         transcode_audio=pool._transcode_audio,
         endpoint="ace/getstream",
     )

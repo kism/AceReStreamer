@@ -6,3 +6,11 @@ app.egg-info
 .coverage
 htmlcov
 .venv
+
+# Frontend (build context is the repo root, so frontend/.dockerignore is never read)
+# .env would bake the dev VITE_API_URL into the image
+frontend/.env*
+frontend/node_modules
+frontend/dist
+# Local build-aio output, would overwrite the image's fresh frontend build when ./src/acere is copied in
+src/acere/dist

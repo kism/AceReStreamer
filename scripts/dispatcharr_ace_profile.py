@@ -9,7 +9,10 @@ Stdlib only, so it runs with the Python already inside the Dispatcharr container
 then create a stream profile:
 
     Command:    python3
-    Parameters: /scripts/dispatcharr_ace_profile.py {streamUrl} --user-agent {userAgent}
+    Parameters: /data/dispatcharr_ace_profile.py {streamUrl}
+
+Don't pass --user-agent {userAgent}: Dispatcharr splits parameters on spaces after substituting, so a user
+agent like "VLC/3.0.20 LibVLC/3.0.20" becomes stray arguments and the script exits before connecting.
 
 and assign that profile to the AceReStreamer M3U account only.
 

@@ -1,5 +1,6 @@
 """Stream Handling Blueprint."""
 
+import asyncio
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Annotated
 
@@ -40,7 +41,8 @@ REVERSE_PROXY_EXCLUDED_HEADERS = [
     "keep-alive",
 ]
 REVERSE_PROXY_TIMEOUT = 10  # Very high but alas
-TS_CHUNK_SIZE = 64 * 1024
+TS_CHUNK_SIZE = 188 * 348  # ~64KB, whole TS packets so clients joining a shared stream start on a packet
+TS_CLIENT_QUEUE_CHUNKS = 64  # ~4MB a client can lag behind a shared TS stream before it's dropped
 TS_TOUCH_EVERY = 100  # Chunks between update_last_used calls (~6MB), protects long watches from LRU reclaim
 
 
@@ -167,11 +169,121 @@ async def hls_multi(path: str) -> Response:
 
 
 # region /ts/
+class _TsBroadcast:
+    """One Ace TS connection per content_id, copied to every client watching it.
+
+    Ace serves a stream's MPEG-TS to one connection at a time: a second getstream connection for the same
+    content (even on another pid) gets dropped or an empty 200. So clients share one upstream connection,
+    late joiners start mid-stream (fine for TS, chunks are packet-aligned), and the upstream closes when
+    the last client leaves.
+    """
+
+    def __init__(self, content_id: str) -> None:
+        self.content_id = content_id
+        self.subscribers: set[asyncio.Queue[bytes | None]] = set()
+        self.ready: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        self.task: asyncio.Task[None] | None = None
+
+    def subscribe(self) -> asyncio.Queue[bytes | None]:
+        """Add a client. Its queue gets chunks, then None when the stream is over for it."""
+        queue: asyncio.Queue[bytes | None] = asyncio.Queue(maxsize=TS_CLIENT_QUEUE_CHUNKS)
+        self.subscribers.add(queue)
+        return queue
+
+    def unsubscribe(self, queue: asyncio.Queue[bytes | None]) -> None:
+        """Remove a client, closing the upstream connection when it was the last one."""
+        self.subscribers.discard(queue)
+        if not self.subscribers and self.task:
+            self.task.cancel()
+
+    @staticmethod
+    def _end(queue: asyncio.Queue[bytes | None]) -> None:
+        """Tell a client its stream is over, discarding whatever it hadn't read yet if its queue is full."""
+        while queue.full():
+            queue.get_nowait()
+        queue.put_nowait(None)
+
+    def _close_out(self) -> None:
+        """Stop taking new clients (the next one starts a fresh connection) and end every current one."""
+        if _ts_broadcasts.get(self.content_id) is self:
+            del _ts_broadcasts[self.content_id]
+        for queue in self.subscribers:
+            self._end(queue)
+
+    async def _connect(self) -> tuple[httpx2.AsyncClient, httpx2.Response]:
+        ts_url = await get_ace_pool().get_instance_ts_url_by_content_id(self.content_id)
+        if not ts_url:
+            msg = f"Can't serve ts_stream, Ace pool is full or invalid stream: {self.content_id}"
+            logger.error("TS stream error: %s", msg)
+            raise HTTPException(status_code=HTTPStatus.SERVICE_UNAVAILABLE, detail=msg)
+
+        logger.trace("TS stream requested for url: %s", ts_url)
+
+        # httpx timeouts are per operation (no total), so a live TS stream can run forever as long as chunks keep coming
+        # Ace answers the getstream playback_url (/ace/r/...) with a 302 to the actual stream
+        client = httpx2.AsyncClient(timeout=REVERSE_PROXY_TIMEOUT, follow_redirects=True)
+        try:
+            ace_resp = await client.send(client.build_request("GET", ts_url.encoded_string()), stream=True)
+            ace_resp.raise_for_status()
+        except httpx2.HTTPError as e:
+            await client.aclose()
+            log_http_exception(logger, f"[ace ts {self.content_id}]", e)
+            if isinstance(e, httpx2.TimeoutException):
+                get_quality_handler().increment_quality(self.content_id, "")
+                error_msg, status = "TS stream timeout", HTTPStatus.REQUEST_TIMEOUT
+            else:
+                error_msg, status = "Cannot connect to Ace", HTTPStatus.INTERNAL_SERVER_ERROR
+            raise HTTPException(status_code=status, detail=error_msg) from e
+        return client, ace_resp
+
+    async def run(self) -> None:
+        """Connect to Ace, then copy chunks to every client until upstream ends or the last client leaves."""
+        try:
+            client, ace_resp = await self._connect()
+        except HTTPException as e:
+            self._close_out()
+            self.ready.set_exception(e)  # Every waiting client gets the same error response
+            return
+        except BaseException:  # Cancelled: every client left while Ace was still buffering
+            self._close_out()
+            self.ready.cancel()
+            raise
+        self.ready.set_result(None)
+
+        quality = get_quality_handler()
+        try:
+            chunk_n = 0
+            async for chunk in ace_resp.aiter_bytes(TS_CHUNK_SIZE):
+                for queue in list(self.subscribers):
+                    try:
+                        queue.put_nowait(chunk)
+                    except asyncio.QueueFull:
+                        # Don't let one slow client stall everyone, it reconnects like after any dropped stream
+                        logger.warning("TS client too far behind on %s, dropping it", self.content_id)
+                        self.subscribers.discard(queue)
+                        self._end(queue)
+                chunk_n += 1
+                if chunk_n % TS_TOUCH_EVERY == 0:
+                    get_ace_pool().touch(self.content_id)
+                    quality.increment_quality_raw(self.content_id, 1, "TS stream flowing")
+            # A live stream ending on its own is a death signal, clients leaving cancel this task instead
+            quality.increment_quality_raw(self.content_id, LATE_SEGMENT_PUNISHMENT, "TS stream ended")
+        except httpx2.HTTPError as e:
+            # Headers already sent as 200, log and end the stream, the players will retry
+            log_http_exception(logger, f"[ace ts {self.content_id}]", e)
+            quality.increment_quality_raw(self.content_id, LATE_SEGMENT_PUNISHMENT, "TS stream stalled")
+        finally:
+            self._close_out()
+            await ace_resp.aclose()
+            await client.aclose()
+
+
+_ts_broadcasts: dict[str, _TsBroadcast] = {}
+
+
 @router.api_route("/ts/{content_id}", methods=["GET", "HEAD"])
 async def ts(content_id: str, request: Request) -> Response:
-    """Reverse proxy the MPEG-TS stream from Ace."""
-    ace_pool = get_ace_pool()
-
+    """Reverse proxy the MPEG-TS stream from Ace, sharing one Ace connection between all clients of a stream."""
     if not check_valid_content_id_or_infohash(content_id):
         msg = f"Invalid content ID or infohash: {content_id}"
         logger.error("TS stream error: %s", msg)
@@ -184,56 +296,27 @@ async def ts(content_id: str, request: Request) -> Response:
     if request.method == "HEAD":
         return Response(media_type="video/MP2T")
 
-    ts_url = await ace_pool.get_instance_ts_url_by_content_id(content_id)
+    # No await between lookup and subscribe, so a broadcast can't finish in between
+    broadcast = _ts_broadcasts.get(content_id)
+    if broadcast is None:
+        broadcast = _TsBroadcast(content_id)
+        _ts_broadcasts[content_id] = broadcast
+        broadcast.task = asyncio.create_task(broadcast.run())
+    queue = broadcast.subscribe()
 
-    if not ts_url:
-        msg = f"Can't serve ts_stream, Ace pool is full or invalid stream: {content_id}"
-        logger.error("TS stream error: %s", msg)
-        raise HTTPException(
-            status_code=HTTPStatus.SERVICE_UNAVAILABLE,
-            detail=msg,
-        )
-
-    logger.trace("TS stream requested for url: %s", ts_url)
-
-    # httpx timeouts are per operation (no total), so a live TS stream can run forever as long as chunks keep coming
-    # Ace answers the getstream playback_url (/ace/r/...) with a 302 to the actual stream
-    client = httpx2.AsyncClient(timeout=REVERSE_PROXY_TIMEOUT, follow_redirects=True)
     try:
-        ace_resp = await client.send(client.build_request("GET", ts_url.encoded_string()), stream=True)
-        ace_resp.raise_for_status()
-    except httpx2.HTTPError as e:
-        await client.aclose()
-        log_http_exception(logger, f"[ace ts {content_id}]", e)
-        if isinstance(e, httpx2.TimeoutException):
-            get_quality_handler().increment_quality(content_id, "")
-            error_msg, status = "TS stream timeout", HTTPStatus.REQUEST_TIMEOUT
-        else:
-            error_msg, status = (
-                "Cannot connect to Ace",
-                HTTPStatus.INTERNAL_SERVER_ERROR,
-            )
-        raise HTTPException(status_code=status, detail=error_msg) from e
+        await asyncio.shield(broadcast.ready)  # Shielded so one client giving up doesn't cancel it for the rest
+    except BaseException:
+        broadcast.unsubscribe(queue)
+        raise
 
     async def stream() -> AsyncGenerator[bytes]:
-        # Client disconnect -> Starlette closes the generator -> finally releases the engine connection
+        # Client disconnect -> Starlette closes the generator -> finally unsubscribes
         try:
-            chunk_n = 0
-            async for chunk in ace_resp.aiter_bytes(TS_CHUNK_SIZE):
+            while (chunk := await queue.get()) is not None:
                 yield chunk
-                chunk_n += 1
-                if chunk_n % TS_TOUCH_EVERY == 0:
-                    ace_pool.touch(content_id)
-                    get_quality_handler().increment_quality_raw(content_id, 1, "TS stream flowing")
-            # A live stream ending on its own is a death signal, client disconnects never reach here
-            get_quality_handler().increment_quality_raw(content_id, LATE_SEGMENT_PUNISHMENT, "TS stream ended")
-        except httpx2.HTTPError as e:
-            # Headers already sent as 200, log and end the stream, the player will retry
-            log_http_exception(logger, f"[ace ts {content_id}]", e)
-            get_quality_handler().increment_quality_raw(content_id, LATE_SEGMENT_PUNISHMENT, "TS stream stalled")
         finally:
-            await ace_resp.aclose()
-            await client.aclose()
+            broadcast.unsubscribe(queue)
 
     return StreamingResponse(stream(), media_type="video/MP2T")
 

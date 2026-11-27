@@ -1,12 +1,15 @@
 """Tests for HLS streaming endpoints."""
 
+import asyncio
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import httpx2
 import pytest
+from fastapi.responses import StreamingResponse
 from pydantic import HttpUrl
 
+from acere.api.routes.hls import TS_CHUNK_SIZE, ts
 from acere.constants import STATIC_DIR
 from acere.instances.ace_quality import get_quality_handler
 from acere.instances.config import settings
@@ -17,10 +20,14 @@ from tests.test_utils.fake_http import FakeSession
 from tests.test_utils.hls import generate_hls_m3u8
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
     from pathlib import Path
 
+    from fastapi import Request
     from fastapi.testclient import TestClient
 else:
+    Request = object
+    AsyncGenerator = object
     TestClient = object
     Path = object
 
@@ -398,6 +405,67 @@ async def test_ts_follows_ace_redirect(
 
     assert response.status_code == HTTPStatus.OK
     assert response.content == SAMPLE_TS_DATA
+
+
+@pytest.mark.asyncio
+async def test_ts_clients_share_one_ace_connection(
+    client: TestClient,  # Sets up the app instances (quality handler)
+    valid_content_id: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ace serves a stream's TS to one connection only, so concurrent clients must share one."""
+    mock_ts_url = HttpUrl(f"http://localhost:6878/ace/r/{valid_content_id}/stream")
+    chunks = [b"\x47" + bytes([n]) * (TS_CHUNK_SIZE - 1) for n in range(6)]
+    second_client_joined = asyncio.Event()
+    upstream_connections = 0
+
+    async def upstream_body() -> AsyncGenerator[bytes]:
+        for n, chunk in enumerate(chunks):
+            if n == 2:  # Hold the stream until the second client is in, so it joins mid-stream deterministically
+                await second_client_joined.wait()
+            yield chunk
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        nonlocal upstream_connections
+        upstream_connections += 1
+        return httpx2.Response(HTTPStatus.OK, content=upstream_body())
+
+    real_async_client = httpx2.AsyncClient
+    monkeypatch.setattr(
+        "acere.api.routes.hls.httpx2.AsyncClient",
+        lambda **kwargs: real_async_client(transport=httpx2.MockTransport(handler), **kwargs),
+    )
+
+    async def mock_get_instance_ts_url(self: Any, content_id: str) -> HttpUrl:
+        return mock_ts_url
+
+    monkeypatch.setattr(
+        "acere.api.routes.hls.get_ace_pool",
+        type(
+            "MockPool",
+            (),
+            {
+                "get_instance_ts_url_by_content_id": mock_get_instance_ts_url,
+                "touch": lambda self, content_id: None,
+            },
+        ),
+    )
+    get_request = cast("Request", type("FakeRequest", (), {"method": "GET"})())
+
+    response_a = await ts(valid_content_id, get_request)
+    assert isinstance(response_a, StreamingResponse)
+    body_a = aiter(response_a.body_iterator)
+    received_a = [await anext(body_a), await anext(body_a)]
+
+    response_b = await ts(valid_content_id, get_request)  # Joins the running stream
+    assert isinstance(response_b, StreamingResponse)
+    second_client_joined.set()
+    received_b = [chunk async for chunk in response_b.body_iterator]
+    received_a += [chunk async for chunk in body_a]
+
+    assert upstream_connections == 1
+    assert received_a == chunks
+    assert received_b == chunks[2:]
 
 
 @pytest.mark.asyncio

@@ -9,7 +9,7 @@ if TYPE_CHECKING:
 else:
     pytest = object
 
-from acere.services.ace_pool.entry import AcePoolEntry
+from acere.services.ace_pool.entry import TS_PID_OFFSET, AcePoolEntry
 from acere.services.ace_pool.models import AceMiddlewareResponse
 from tests.test_utils.ace import (
     get_random_content_id,
@@ -138,3 +138,16 @@ async def test_get_ace_stat_engine_error(monkeypatch: pytest.MonkeyPatch) -> Non
     )
 
     assert await entry.get_ace_stat() is None
+
+
+def test_ts_handshake_uses_separate_pid() -> None:
+    """Ace hangs a getstream session on a pid that already has an HLS session, so TS must use its own pid."""
+    entry = AcePoolEntry(
+        content_id=get_random_content_id(),
+        ace_address=HttpUrl("http://pytest.internal/ace"),
+        ace_pid=1,
+        transcode_audio=False,
+    )
+
+    assert entry.ace_middleware_url.endswith("&pid=1")
+    assert entry.ace_ts_middleware_url.endswith(f"&pid={1 + TS_PID_OFFSET}")

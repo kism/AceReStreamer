@@ -22,6 +22,10 @@ LOCK_IN_RESET_MAX: timedelta = timedelta(minutes=15)
 # An instance used this recently has a client keeping the engine alive itself
 # (HLS clients poll the manifest through us, TS clients touch() every ~6.4MB)
 KEEP_ALIVE_ACTIVE_SKIP: timedelta = timedelta(seconds=60)
+# TS handshakes use their own pid, clear of the pool's HLS range (1..ace_max_streams), so the TS and HLS sessions
+# of one stream never share a pid. Ace serves a stream's TS to one connection at a time (even across pids), so
+# /ts shares a single upstream connection between clients, see _TsBroadcast in api/routes/hls.py.
+TS_PID_OFFSET = 10000
 
 
 class AcePoolEntry:
@@ -56,7 +60,7 @@ class AcePoolEntry:
         self.ace_ts_middleware_url = get_middleware_url(
             ace_url=self.ace_address,
             content_id=self.content_id,
-            ace_pid=self.ace_pid,
+            ace_pid=self.ace_pid + TS_PID_OFFSET,
             transcode_audio=transcode_audio,
             endpoint="ace/getstream",
         )
