@@ -23,6 +23,7 @@ class LoggingConf(BaseModel):
 
     level: str | int = "INFO"
     level_http: str | int = "WARNING"
+    level_httpx: str | int = "WARNING"  # Outgoing requests, INFO logs every request
     path: Path | None = None
     simple: bool = False
 
@@ -45,6 +46,7 @@ class LoggingConf(BaseModel):
 
         self.level = process_level(self.level)
         self.level_http = process_level(self.level_http)
+        self.level_httpx = process_level(self.level_httpx)
 
         return self
 
@@ -126,6 +128,7 @@ def setup_logger(
     logging.getLogger("uvicorn.error").setLevel(logging.INFO)
     logging.getLogger("uvicorn.error").propagate = False
     logging.getLogger("watchfiles").setLevel(logging.WARNING)
+    logging.getLogger("httpx2").setLevel(settings.level_httpx)
     logging.getLogger("python_multipart").setLevel(TRACE_LEVEL_NUM)
     logging.getLogger("python_multipart.multipart").setLevel(TRACE_LEVEL_NUM)
 

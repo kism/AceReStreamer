@@ -1,0 +1,20 @@
+repos:
+  - repo: local
+    hooks:
+      - id: sync-frontend-version
+        name: sync frontend version with pyproject.toml
+        entry: python3 scripts/sync_frontend_version.py
+        language: system
+        files: ^(pyproject\.toml|frontend/package\.json)$
+        pass_filenames: false
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format
+        language: system
+        types: [python]
+      - id: biome-format
+        name: biome format
+        entry: pnpm --dir frontend exec biome format --write --no-errors-on-unmatched ./
+        language: system
+        files: ^frontend/
+        pass_filenames: false
