@@ -21,7 +21,7 @@ RUN pnpm run build
 
 
 # Stage 1, the FastAPI backend serving the compiled frontend internally
-FROM python:3.14
+FROM python:3.15
 
 ENV PYTHONUNBUFFERED=1
 
